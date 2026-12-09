@@ -4,16 +4,64 @@ Naakshatra solves the challenge of monitoring hazardous environments and assessi
 
 ## Architecture
 
-```text
-[MQ-2 / MQ-7 / MQ-135 Sensors]
-        │  (Analog readings)
-        ▼
-[ESP32 LoRa Transmitter]  ── 433 MHz LoRa ──▶  [Raspberry Pi 5 Receiver + ONNX Models]
-  (firmware/lora-transmitter)                     (edge/receiver.py + edge/inference.py)
-                                                            │
-                                                            ▼  (predictions.json)
-[Next.js Web Dashboard]  ◀── REST + Socket.IO ──  [Node.js / Express Backend + MongoDB]
-  (frontend/)                                       (backend/src/)
+```mermaid
+flowchart LR
+    subgraph Field["Field Sensor Node"]
+        S["MQ-2 / MQ-7 / MQ-135 Gas Sensors"]
+        TX["ESP32 LoRa Transmitter (firmware/lora-transmitter)"]
+        S -- "Analog readings" --> TX
+    end
+
+    subgraph Edge["Edge Gateway (Raspberry Pi 5)"]
+        RX["RFM9x LoRa Receiver (edge/receiver.py)"]
+        INF["ONNX Inference Engine (edge/inference.py)"]
+        M1["env_status_model.onnx"]
+        M2["survival_timer_model.onnx"]
+        RX -- "Parsed MQ2, MQ7, MQ135" --> INF
+        M1 -.-> INF
+        M2 -.-> INF
+    end
+
+    subgraph Server["Backend & Persistence (backend/src/)"]
+        PRED["predictions.json"]
+        API["Express REST API & Socket.IO (server.js)"]
+        DB[("MongoDB (Users, Missions, Nodes)")]
+        PRED -- "Polled every 2s" --> API
+        API <--> DB
+    end
+
+    subgraph Client["Responder Dashboard (frontend/)"]
+        UI["Next.js App (src/app/node/page.tsx)"]
+    end
+
+    TX -- "433 MHz LoRa packets" --> RX
+    INF -- "Writes risk & survival prediction" --> PRED
+    API -- "REST + WebSocket events" --> UI
+```
+
+### Real-Time Telemetry Flow
+
+```mermaid
+sequenceDiagram
+    participant Node as ESP32 Sensor Node
+    participant Edge as Pi 5 Receiver & ONNX
+    participant File as predictions.json
+    participant Backend as Express + Socket.IO
+    participant Dashboard as Next.js Dashboard
+
+    Dashboard->>Backend: Connect Socket.IO & call GET /api/envstatus or /api/survivalt
+    loop Every 5s (field transmission)
+        Node->>Edge: LoRa packet ("MQ2: ..., MQ7: ..., MQ135: ...")
+        Edge->>Edge: Run env_status_model.onnx & survival_timer_model.onnx
+        Edge->>File: Write env_status & survival_prediction
+    end
+    loop Every 2s (monitoring active)
+        Backend->>File: Read latest predictions
+        Backend-->>Dashboard: Emit env_update (Safe / Caution / Danger)
+        opt env_status is Caution or Danger (or /api/survivalt active)
+            Backend-->>Dashboard: Emit survival_update (seconds)
+        end
+    end
 ```
 
 ## Repository Structure
