@@ -1,0 +1,4 @@
+numpy>=1.26.0
+onnxruntime>=1.19.0
+adafruit-blinka>=8.0.0
+adafruit-circuitpython-rfm9x>=2.2.0

@@ -1,6 +1,4 @@
-// backend/middleware/authMiddleware.js
 import jwt from "jsonwebtoken";
-import User from "../DB/User.js";
 
 export const verifyToken = async (req, res, next) => {
   try {
@@ -13,7 +11,6 @@ export const verifyToken = async (req, res, next) => {
     const token = authHeader.split(" ")[1];
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
-    // Attach user info to the request
     req.user = {
       id: decoded.id,
       role: decoded.role,
